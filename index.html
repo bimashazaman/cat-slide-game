@@ -1,0 +1,359 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>Cat Slide Puzzle</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(to bottom, #FFF7ED, #FFE3CC);
+    padding: 16px; color: #7c2d12;
+  }
+  .wrap { width: 100%; max-width: 420px; }
+  .title { text-align: center; margin-bottom: 14px; }
+  .title h1 { margin: 0; font-size: 26px; font-weight: 800; }
+  .title p { margin: 2px 0 0; font-size: 13px; color: rgba(124,45,18,.65); }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 12px; }
+  .pill { display: flex; gap: 4px; padding: 4px; border-radius: 12px; }
+  .pill.orange { background: #ffedd5; }
+  .pill.amber { background: #fef3c7; }
+  .seg { border: 0; cursor: pointer; padding: 6px 12px; border-radius: 8px; font-size: 14px; font-weight: 600;
+         background: #fff; color: #7c2d12; transition: background .15s; }
+  .seg:hover { background: #ffedd5; }
+  .seg.active { background: #f97316; color: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+  .seg.amber.active { background: #d97706; }
+  .stats { display: flex; gap: 8px; margin-bottom: 12px; }
+  .stat { flex: 1; background: #fff; border-radius: 12px; padding: 8px 0; text-align: center; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  .stat .k { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #fb923c; font-weight: 700; }
+  .stat .v { font-size: 18px; font-weight: 700; }
+  .board-wrap { position: relative; }
+  .board { position: relative; width: 100%; aspect-ratio: 1 / 1; border-radius: 16px; box-shadow: 0 10px 20px rgba(120,60,10,.18); }
+  .num { display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; text-shadow: 0 1px 2px rgba(0,0,0,.25); }
+  .actions { display: flex; gap: 8px; justify-content: center; margin-top: 16px; flex-wrap: wrap; }
+  .btn { border: 0; cursor: pointer; padding: 10px 20px; border-radius: 12px; font-weight: 600;
+         box-shadow: 0 2px 6px rgba(0,0,0,.12); transition: background .15s, filter .15s; }
+  .btn-primary { background: #f97316; color: #fff; } .btn-primary:hover { background: #ea580c; }
+  .btn-light { background: #fff; color: #7c2d12; } .btn-light:hover { background: #fff7ed; }
+  .btn-amber { background: #d97706; color: #fff; } .btn-amber:hover { background: #b45309; }
+  .hint { text-align: center; font-size: 12px; color: rgba(124,45,18,.6); margin-top: 12px; line-height: 1.5; }
+  .preview { position: absolute; inset: 0; border-radius: 16px; background-size: cover;
+             display: flex; align-items: flex-end; justify-content: center; cursor: pointer; border: 0; }
+  .preview span { margin-bottom: 12px; padding: 4px 12px; border-radius: 9999px; background: rgba(0,0,0,.5); color: #fff; font-size: 12px; font-weight: 600; }
+  .overlay { position: absolute; inset: 0; overflow: hidden; border-radius: 16px; pointer-events: none; }
+  .confetti { position: absolute; top: 0; }
+  .wincard { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  .wincard .box { background: #fff; border-radius: 16px; box-shadow: 0 12px 28px rgba(0,0,0,.2);
+                  padding: 20px 24px; text-align: center; pointer-events: auto; animation: catpop .35s ease; }
+  @keyframes catpop { 0% { transform: scale(0); } 60% { transform: scale(1.12); } 100% { transform: scale(1); } }
+  @keyframes catfall { 0% { transform: translateY(-24px) rotate(0); opacity: 1; }
+                       100% { transform: translateY(360px) rotate(380deg); opacity: 0; } }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useEffect } = React;
+const PANEL = "#FFF1E0";
+
+const SVG_CAT = `
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 600'>
+  <defs>
+    <linearGradient id='bg' x1='0' y1='0' x2='0' y2='1'>
+      <stop offset='0' stop-color='#FFF7ED'/><stop offset='1' stop-color='#FFE3CC'/>
+    </linearGradient>
+    <radialGradient id='floor' cx='0.5' cy='1' r='0.85'>
+      <stop offset='0' stop-color='#FBD4A8'/><stop offset='1' stop-color='#FFE3CC' stop-opacity='0'/>
+    </radialGradient>
+  </defs>
+  <rect width='600' height='600' fill='url(#bg)'/>
+  <rect width='600' height='600' fill='url(#floor)'/>
+  <g opacity='0.55'>
+    <circle cx='70' cy='80' r='16' fill='#FDBA74'/><circle cx='520' cy='70' r='10' fill='#FCA5A5'/>
+    <circle cx='160' cy='44' r='8' fill='#F9A8D4'/><circle cx='560' cy='200' r='14' fill='#FDBA74'/>
+    <circle cx='42' cy='240' r='10' fill='#FBCFE8'/><circle cx='300' cy='52' r='7' fill='#FCD34D'/>
+    <circle cx='470' cy='270' r='9' fill='#FDBA74'/><circle cx='90' cy='350' r='7' fill='#FCA5A5'/>
+    <circle cx='556' cy='430' r='9' fill='#F9A8D4'/>
+  </g>
+  <g fill='#FBBF24'>
+    <path transform='translate(135,150) scale(1.5)' d='M0,-10 L2.9,-3.1 L9.5,-3.1 L4.3,1.2 L6.2,7.8 L0,3.8 L-6.2,7.8 L-4.3,1.2 L-9.5,-3.1 L-2.9,-3.1 Z'/>
+    <path transform='translate(515,120) scale(1.0)' d='M0,-10 L2.9,-3.1 L9.5,-3.1 L4.3,1.2 L6.2,7.8 L0,3.8 L-6.2,7.8 L-4.3,1.2 L-9.5,-3.1 L-2.9,-3.1 Z'/>
+    <path transform='translate(545,330) scale(0.9)' d='M0,-10 L2.9,-3.1 L9.5,-3.1 L4.3,1.2 L6.2,7.8 L0,3.8 L-6.2,7.8 L-4.3,1.2 L-9.5,-3.1 L-2.9,-3.1 Z'/>
+  </g>
+  <g transform='translate(508,150)'>
+    <path d='M0 0 q-30 -28 -44 -6 q-8 16 14 22 q22 6 30 -16 z' fill='#A78BFA'/>
+    <path d='M0 0 q30 -28 44 -6 q8 16 -14 22 q-22 6 -30 -16 z' fill='#C4B5FD'/>
+    <path d='M0 0 q-26 22 -38 6 q-6 -12 12 -18 q20 -6 26 12 z' fill='#A78BFA'/>
+    <path d='M0 0 q26 22 38 6 q6 -12 -12 -18 q-20 -6 -26 12 z' fill='#C4B5FD'/>
+    <line x1='0' y1='-8' x2='0' y2='18' stroke='#5B21B6' stroke-width='3'/>
+  </g>
+  <ellipse cx='300' cy='588' rx='150' ry='20' fill='#E0A877' opacity='0.5'/>
+  <path d='M420 520 q120 -10 112 -122 q-6 -68 -70 -68 q-42 0 -38 46 q4 38 30 38 q18 0 16 -22'
+        fill='none' stroke='#F59E0B' stroke-width='46' stroke-linecap='round'/>
+  <path d='M470 432 q26 -6 40 4 M486 388 q18 6 30 -2' fill='none' stroke='#B45309' stroke-width='8' stroke-linecap='round'/>
+  <ellipse cx='300' cy='452' rx='136' ry='120' fill='#F59E0B'/>
+  <ellipse cx='300' cy='482' rx='86' ry='88' fill='#FCD9A0'/>
+  <path d='M178 432 q26 -6 40 6 M176 474 q26 -2 42 8 M422 432 q-26 -6 -40 6 M424 474 q-26 -2 -42 8'
+        stroke='#B45309' stroke-width='8' fill='none' stroke-linecap='round'/>
+  <rect x='230' y='520' width='62' height='82' rx='30' fill='#F59E0B'/>
+  <rect x='308' y='520' width='62' height='82' rx='30' fill='#F59E0B'/>
+  <path d='M250 602 v-20 M262 602 v-20 M274 602 v-20 M328 602 v-20 M340 602 v-20 M352 602 v-20'
+        stroke='#B45309' stroke-width='3' stroke-linecap='round'/>
+  <path d='M214 234 L188 150 L270 202 Z' fill='#F59E0B'/>
+  <path d='M219 226 L203 180 L252 208 Z' fill='#F9A8D4'/>
+  <path d='M386 234 L412 150 L330 202 Z' fill='#F59E0B'/>
+  <path d='M381 226 L397 180 L348 208 Z' fill='#F9A8D4'/>
+  <circle cx='300' cy='282' r='118' fill='#F59E0B'/>
+  <ellipse cx='300' cy='322' rx='92' ry='72' fill='#FCD9A0'/>
+  <path d='M300 176 v40 M276 182 l8 38 M324 182 l-8 38' stroke='#B45309' stroke-width='8' stroke-linecap='round' fill='none'/>
+  <path d='M196 252 q22 8 34 26 M404 252 q-22 8 -34 26 M188 300 q24 4 40 14 M412 300 q-24 4 -40 14'
+        stroke='#B45309' stroke-width='8' stroke-linecap='round' fill='none'/>
+  <ellipse cx='256' cy='286' rx='26' ry='31' fill='#FFFFFF'/>
+  <ellipse cx='344' cy='286' rx='26' ry='31' fill='#FFFFFF'/>
+  <circle cx='256' cy='288' r='17' fill='#65A30D'/><circle cx='344' cy='288' r='17' fill='#65A30D'/>
+  <ellipse cx='256' cy='288' rx='7' ry='16' fill='#1C1917'/><ellipse cx='344' cy='288' rx='7' ry='16' fill='#1C1917'/>
+  <circle cx='250' cy='279' r='5' fill='#fff'/><circle cx='338' cy='279' r='5' fill='#fff'/>
+  <path d='M300 324 l-14 12 q14 12 28 0 z' fill='#FB7185'/>
+  <path d='M300 348 v9 M300 357 q-16 14 -30 4 M300 357 q16 14 30 4' stroke='#9A3412' stroke-width='4' fill='none' stroke-linecap='round'/>
+  <path d='M214 320 h-60 M214 336 l-58 14 M386 320 h60 M386 336 l58 14 M216 350 l-54 26 M384 350 l54 26'
+        stroke='#9A3412' stroke-width='3' opacity='0.7' fill='none'/>
+  <circle cx='110' cy='502' r='46' fill='#F472B6'/>
+  <path d='M70 490 q40 -20 80 8 M68 508 q44 -16 84 14 M82 464 q30 50 12 86 M120 462 q26 50 6 84'
+        stroke='#BE185D' stroke-width='3' fill='none'/>
+  <path d='M156 502 q42 6 52 42' stroke='#F472B6' stroke-width='6' fill='none'/>
+</svg>`;
+
+const CAT_URL = `url("data:image/svg+xml,${encodeURIComponent(SVG_CAT)}")`;
+const CONFETTI = ["🐱", "🎉", "⭐", "🐾", "💛", "🧶"];
+
+function solved(n) { const a = []; for (let i = 1; i < n * n; i++) a.push(i); a.push(0); return a; }
+function isSolved(a) { for (let i = 0; i < a.length - 1; i++) if (a[i] !== i + 1) return false; return a[a.length - 1] === 0; }
+function shuffle(n) {
+  let a = solved(n), blank = n * n - 1, prev = -1;
+  const K = Math.max(80, n * n * 25);
+  for (let s = 0; s < K; s++) {
+    const opts = [];
+    if (blank >= n) opts.push(blank - n);
+    if (blank < n * n - n) opts.push(blank + n);
+    if (blank % n !== 0) opts.push(blank - 1);
+    if (blank % n !== n - 1) opts.push(blank + 1);
+    const choices = opts.filter((o) => o !== prev);
+    const pool = choices.length ? choices : opts;
+    const nb = pool[Math.floor(Math.random() * pool.length)];
+    [a[blank], a[nb]] = [a[nb], a[blank]]; prev = blank; blank = nb;
+  }
+  let g = 0;
+  while (isSolved(a) && g++ < 5) { const nb = blank % n !== n - 1 ? blank + 1 : blank - 1; [a[blank], a[nb]] = [a[nb], a[blank]]; blank = nb; }
+  return a;
+}
+
+function App() {
+  const [n, setN] = useState(3);
+  const [mode, setMode] = useState("cat");
+  const [tiles, setTiles] = useState(() => shuffle(3));
+  const [moves, setMoves] = useState(0);
+  const [seconds, setSeconds] = useState(0);
+  const [started, setStarted] = useState(false);
+  const [won, setWon] = useState(false);
+  const [confetti, setConfetti] = useState([]);
+  const [showPreview, setShowPreview] = useState(false);
+  const [shuffleCount, setShuffleCount] = useState(0);
+  const [hints, setHints] = useState(true);
+  const [best, setBest] = useState({});
+
+  const bestKey = `${n}-${mode}`;
+
+  useEffect(() => {
+    if (!started || won) return;
+    const id = setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => clearInterval(id);
+  }, [started, won]);
+
+  function doShuffle(t = n) {
+    setTiles(shuffle(t)); setMoves(0); setSeconds(0); setStarted(false);
+    setWon(false); setConfetti([]); setShowPreview(false); setShuffleCount((c) => c + 1);
+  }
+  function chooseSize(v) { if (v === n) return; setN(v); doShuffle(v); }
+  function chooseMode(m) { if (m === mode) return; setMode(m); setShowPreview(false); }
+
+  function fireConfetti() {
+    setConfetti(Array.from({ length: 26 }).map((_, i) => ({
+      id: i, left: Math.random() * 100, delay: Math.random() * 0.4,
+      dur: 1.6 + Math.random() * 1.2, emoji: CONFETTI[Math.floor(Math.random() * CONFETTI.length)],
+      size: 16 + Math.random() * 16,
+    })));
+  }
+  function handleWin() {
+    setWon(true); fireConfetti();
+    setBest((b) => { const cur = b[bestKey]; if (!cur || moves < cur.moves) return { ...b, [bestKey]: { moves, time: seconds } }; return b; });
+  }
+
+  function clickTile(index) {
+    if (won) return;
+    const blank = tiles.indexOf(0);
+    const br = Math.floor(blank / n), bc = blank % n;
+    const r = Math.floor(index / n), c = index % n;
+    if (index === blank) return;
+    const next = tiles.slice();
+    let delta = 0;
+    if (r === br && c !== bc) {
+      const row = (k) => r * n + k;
+      if (c > bc) { for (let k = bc; k < c; k++) next[row(k)] = tiles[row(k + 1)]; }
+      else { for (let k = bc; k > c; k--) next[row(k)] = tiles[row(k - 1)]; }
+      next[row(c)] = 0; delta = Math.abs(c - bc);
+    } else if (c === bc && r !== br) {
+      const col = (k) => k * n + c;
+      if (r > br) { for (let k = br; k < r; k++) next[col(k)] = tiles[col(k + 1)]; }
+      else { for (let k = br; k > r; k--) next[col(k)] = tiles[col(k - 1)]; }
+      next[col(r)] = 0; delta = Math.abs(r - br);
+    } else return;
+    if (!started) setStarted(true);
+    setMoves((m) => m + delta);
+    setTiles(next);
+    if (isSolved(next)) handleWin();
+  }
+
+  const blankIdx = tiles.indexOf(0);
+  const bRow = Math.floor(blankIdx / n), bCol = blankIdx % n;
+  const items = tiles.map((value, index) => ({ value, index })).filter((t) => t.value !== 0).sort((a, b) => a.value - b.value);
+  const cellPct = 100 / n;
+  const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  const boardKey = `${n}-${mode}-${shuffleCount}`;
+
+  const Seg = ({ active, amber, label, onClick }) =>
+    <button onClick={onClick} className={"seg" + (amber ? " amber" : "") + (active ? " active" : "")}>{label}</button>;
+
+  return (
+    <div className="wrap">
+      <div className="title">
+        <h1>🐱 Cat Slide</h1>
+        <p>Slide the tiles to restore the kitty</p>
+      </div>
+
+      <div className="controls">
+        <div className="pill orange">
+          <Seg active={n === 3} label="3×3" onClick={() => chooseSize(3)} />
+          <Seg active={n === 4} label="4×4" onClick={() => chooseSize(4)} />
+          <Seg active={n === 5} label="5×5" onClick={() => chooseSize(5)} />
+        </div>
+        <div className="pill amber">
+          <Seg amber active={mode === "cat"} label="Cat" onClick={() => chooseMode("cat")} />
+          <Seg amber active={mode === "numbers"} label="123" onClick={() => chooseMode("numbers")} />
+        </div>
+      </div>
+
+      <div className="stats">
+        <div className="stat"><div className="k">Moves</div><div className="v">{moves}</div></div>
+        <div className="stat"><div className="k">Time</div><div className="v">{fmt(seconds)}</div></div>
+        <div className="stat"><div className="k">Best</div><div className="v">{best[bestKey] ? best[bestKey].moves : "—"}</div></div>
+      </div>
+
+      <div className="board-wrap">
+        <div key={boardKey} className="board" style={{ background: PANEL }}>
+          {items.map((t) => {
+            const row = Math.floor(t.index / n), col = t.index % n;
+            const home = t.value - 1, hr = Math.floor(home / n), hc = home % n;
+            const movable = row === bRow || col === bCol;
+            const correct = t.index === home;
+            const ring = correct
+              ? `inset 0 0 0 3px ${PANEL}, inset 0 0 0 5px rgba(132,204,22,0.55)`
+              : `inset 0 0 0 3px ${PANEL}`;
+            const base = {
+              position: "absolute", left: `${col * cellPct}%`, top: `${row * cellPct}%`,
+              width: `${cellPct}%`, height: `${cellPct}%`, borderRadius: "14%",
+              transition: "left .17s ease, top .17s ease", border: 0, padding: 0,
+              boxShadow: `0 2px 6px rgba(120,60,10,0.18), ${ring}`,
+              cursor: movable && !won ? "pointer" : "default", overflow: "hidden",
+            };
+            if (mode === "cat") {
+              return (
+                <button key={t.value} onClick={() => clickTile(t.index)} style={{
+                  ...base, backgroundImage: CAT_URL,
+                  backgroundSize: `${n * 100}% ${n * 100}%`,
+                  backgroundPosition: `${(hc / (n - 1)) * 100}% ${(hr / (n - 1)) * 100}%`,
+                }}>
+                  {hints && (
+                    <span style={{
+                      position: "absolute", top: 4, left: 4, padding: "1px 6px", borderRadius: 6,
+                      color: "#fff", fontWeight: 700, lineHeight: 1.2,
+                      fontSize: `${Math.max(11, 70 / n)}px`,
+                      background: correct ? "rgba(101,163,13,0.92)" : "rgba(124,45,18,0.72)",
+                    }}>{t.value}</span>
+                  )}
+                </button>
+              );
+            }
+            return (
+              <button key={t.value} onClick={() => clickTile(t.index)} className="num"
+                style={{ ...base, background: "linear-gradient(135deg,#FDBA74,#FB923C)", fontSize: `${Math.max(16, 120 / n)}px` }}>
+                {t.value}
+              </button>
+            );
+          })}
+        </div>
+
+        {showPreview && mode === "cat" && (
+          <button className="preview" onClick={() => setShowPreview(false)}
+            style={{ backgroundImage: CAT_URL, backgroundColor: PANEL }}>
+            <span>tap to close</span>
+          </button>
+        )}
+
+        {won && (
+          <div className="overlay">
+            {confetti.map((p) => (
+              <span key={p.id} className="confetti" style={{
+                left: `${p.left}%`, fontSize: p.size,
+                animation: `catfall ${p.dur}s linear ${p.delay}s forwards`,
+              }}>{p.emoji}</span>
+            ))}
+            <div className="wincard">
+              <div className="box">
+                <div style={{ fontSize: 30, marginBottom: 4 }}>🎉🐱</div>
+                <div style={{ fontSize: 18, fontWeight: 800 }}>You solved it!</div>
+                <div style={{ fontSize: 13, color: "rgba(124,45,18,.8)", marginTop: 4 }}>{moves} moves · {fmt(seconds)}</div>
+                <button className="btn btn-primary" style={{ marginTop: 12 }} onClick={() => doShuffle()}>Play again</button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="actions">
+        <button className="btn btn-primary" onClick={() => doShuffle()}>🔀 Shuffle</button>
+        {mode === "cat" && (
+          <button className="btn btn-light"
+            onMouseDown={() => setShowPreview(true)} onMouseUp={() => setShowPreview(false)}
+            onMouseLeave={() => setShowPreview(false)} onClick={() => setShowPreview((v) => !v)}>
+            👁 Preview
+          </button>
+        )}
+        {mode === "cat" && (
+          <button className={"btn " + (hints ? "btn-amber" : "btn-light")} onClick={() => setHints((v) => !v)}>
+            #️⃣ Hints
+          </button>
+        )}
+      </div>
+
+      <p className="hint">
+        Each piece shows the slot it belongs in — 1 at the top-left, counting across to the
+        bottom-right (which stays empty). A piece turns green when it's home. Tap a piece in the
+        same row or column as the gap to slide it in. Turn off Hints for a real challenge.
+      </p>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
